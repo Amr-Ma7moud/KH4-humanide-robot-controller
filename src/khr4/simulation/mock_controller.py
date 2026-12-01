@@ -6,9 +6,8 @@ import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from khr4.config import RobotConfig
 from khr4.exceptions import (
     CommunicationTimeoutError,
     ControllerConnectionError,
@@ -24,6 +23,9 @@ from khr4.hardware.controller_interface import (
     ServoState,
 )
 from khr4.utils.logging import get_logger
+
+if TYPE_CHECKING:
+    from khr4.config import RobotConfig
 
 BATTERY_VOLTS_PER_COUNT = 25.0 / 1024.0
 

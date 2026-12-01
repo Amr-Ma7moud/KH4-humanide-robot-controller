@@ -41,22 +41,22 @@ This document tracks the incremental development phases for the `khr4-python` co
 
 ---
 
-## Phase 3: Hardware Communication (`rcb4` Adapter & Sensors) — **NEXT**
+## Phase 3: Hardware Communication (`rcb4` Adapter & Sensors) — **COMPLETED**
 **Goal**: Implement cross-platform port discovery and the `RCB4Controller` adapter around `rcb4.RCB4Interface`, plus raw analog/battery sensor reads.
 
-- **Scope**:
-  - `src/khr4/hardware/port_discovery.py`: Cross-platform USB serial port discovery using `serial.tools.list_ports.comports()` matching Kondo `VID=0x165C` (`PID=0x0008` / `0x0007`), with explicit port override.
+- **Implemented**:
+  - `src/khr4/hardware/port_discovery.py`: Cross-platform USB serial port discovery via `serial.tools.list_ports.comports()` matching Kondo `VID=0x165C` (`PID=0x0008` prioritized over `PID=0x0007`), with explicit port override and OS-helpful diagnostics.
   - `src/khr4/hardware/rcb4_controller.py`:
-    - Lazy import and lifecycle management of `rcb4.RCB4Interface` (`open`, `close`, `is_opened`, `search_servo_ids`, `angle_vector`, `hold`, `free`, `neutral`, `wait_interpolation`, `interpolating_servo_ids`, `set_servo_parameters_command`, `stop_rom_program`, `suspend_motion`).
-    - RAM read helper via `RCB4Interface.move_ram_to_com_command` / `write_move_ram_to_com_command` (chunked `<=126` bytes) for `AD0` battery voltage (`0x0022`, `25.0 / 1024.0` V/count), `AD1–AD10` channels, and PIO (`0x003A`).
-    - Explicit timeouts, `8E1` / connection error translation, and communication failure detection.
-  - `src/khr4/sensors/analog.py`, `gyro.py`, `accelerometer.py`: Distinguish raw ADC counts/volts from calibrated physical units.
-  - Unit tests with mocked `RCB4Interface` and mocked `list_ports`: `tests/test_port_discovery.py`, `tests/test_rcb4_controller.py`, `tests/test_sensors.py`.
+    - Thread-safe `RCB4Controller` adapter lazily importing and wrapping `rcb4.RCB4Interface` (`open`, `close`, `is_opened`, `search_servo_ids`, `hold`, `free`, `angle_vector`, `wait_interpolation`, `interpolating_servo_ids`, `send_stretch`, `set_servo_parameters_command`, `serial_write`, `stop_rom_program`).
+    - Chunked RAM read helper (`<=126` bytes) using `write_move_ram_to_com_command` for `AD0` battery voltage (`0x0022`, `25.0 / 1024.0` V/count), `AD1–AD10` channels, and PIO (`0x003A`).
+    - Explicit handshake return checks and error translation (`CommunicationTimeoutError`, `ControllerConnectionError`, `ControllerError`).
+  - `src/khr4/sensors/analog.py`, `gyro.py`, `accelerometer.py`: Raw vs. calibrated sensor wrappers (`BatteryMonitor`, `AnalogInput`, `GyroSensor`, `AccelerometerSensor`).
+  - Unit tests: `tests/test_port_discovery.py`, `tests/test_rcb4_controller.py`, `tests/test_sensors.py` (39 total tests passing).
 - **Exit Criteria**: Full controller adapter, port discovery, and sensor reading tests pass without physical hardware.
 
 ---
 
-## Phase 4: Servo Control & Safety Layer
+## Phase 4: Servo Control & Safety Layer — **NEXT**
 **Goal**: Implement logical servo abstraction, joint limit validation, and safety enforcement before any motion execution.
 
 - **Scope**:
