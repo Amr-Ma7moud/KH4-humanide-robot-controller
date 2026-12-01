@@ -25,29 +25,30 @@ This document tracks the incremental development phases for the `khr4-python` co
 
 ---
 
-## Phase 2: Project Foundation — **NEXT**
+## Phase 2: Project Foundation — **COMPLETED**
 **Goal**: Set up packaging, configuration, logging, hardware abstraction, and the simulation backend.
 
-- **Scope**:
-  - `pyproject.toml` (PEP 621, Python `>=3.11`, dependencies: `rcb4`, `pyserial`, `pyyaml`; dev dependency: `pytest`).
-  - `config/robot.example.yaml` (template with uncalibrated defaults and `mode: simulation`).
-  - `src/khr4/utils/logging.py`: Configurable structured logging.
-  - `src/khr4/config.py`: Typed dataclasses (`RobotConfig`, `SerialConfig`, `ServoConfig`, `SensorConfig`, `SafetyConfig`) and YAML loader/validator.
-  - `src/khr4/hardware/controller_interface.py`: Abstract `ControllerInterface` ABC + shared state/reading types.
-  - `src/khr4/simulation/mock_controller.py`: Stateful in-memory `MockController` implementing `ControllerInterface` (tracks angles, torque hold/free, simulated battery/AD channels, interpolation timing).
-  - Unit tests: `tests/test_config.py`, `tests/test_simulation.py`.
-- **Exit Criteria**: Package installs cleanly in editable mode (`pip install -e .[dev]`), `rcb4` import compatibility verified in Python 3.11+, and foundation tests pass offline.
+- **Implemented**:
+  - `LICENSE` (MIT) and `pyproject.toml` (PEP 621, Python `>=3.11`, deps: `rcb4>=0.2.2`, `pyserial>=3.5`, `pyyaml>=6.0`, dev: `pytest>=7.4`).
+  - `config/robot.yaml` (safe uncalibrated simulation-first defaults).
+  - `src/khr4/exceptions.py`: Explicit domain exception hierarchy (`KHR4Error`, `ConfigError`, `ControllerError`, `ControllerConnectionError`, `CommunicationTimeoutError`, `SafetyError`, `CalibrationError`, `LimitExceededError`, `MotionCancelledError`).
+  - `src/khr4/utils/logging.py`: Idempotent `configure_logging()` and `get_logger()`.
+  - `src/khr4/config.py`: Typed dataclasses (`SerialSettings`, `SafetyConfig`, `ServoConfig`, `AnalogSensorConfig`, `RobotConfig`) and YAML loader/validator.
+  - `src/khr4/hardware/controller_interface.py`: `ControllerInterface` ABC, `ServoState`, `compute_ics_slot()`, `split_ics_slot()`.
+  - `src/khr4/simulation/mock_controller.py`: Stateful in-memory `MockController` with virtual-clock interpolation, ADC/battery/PIO simulation, E-stop, and fault injection.
+  - Unit tests: `tests/test_config.py`, `tests/test_logging.py`, `tests/test_simulation.py` (22 passed).
+- **Exit Criteria**: Package installs cleanly (`pip install -e .`), `rcb4-0.2.5` verified on Python 3.14.10, and all 22 foundation tests pass offline.
 
 ---
 
-## Phase 3: Hardware Communication (`rcb4` Adapter & Sensors)
-**Goal**: Implement cross-platform port discovery and the `RCB4Controller` adapter around `rcb4`, plus raw analog/battery sensor reads.
+## Phase 3: Hardware Communication (`rcb4` Adapter & Sensors) — **NEXT**
+**Goal**: Implement cross-platform port discovery and the `RCB4Controller` adapter around `rcb4.RCB4Interface`, plus raw analog/battery sensor reads.
 
 - **Scope**:
   - `src/khr4/hardware/port_discovery.py`: Cross-platform USB serial port discovery using `serial.tools.list_ports.comports()` matching Kondo `VID=0x165C` (`PID=0x0008` / `0x0007`), with explicit port override.
   - `src/khr4/hardware/rcb4_controller.py`:
-    - Lazy import and lifecycle management of `rcb4.RCB4Interface` (`open`, `close`, `search_servo_ids`, `angle_vector`, `hold`, `free`, `neutral`, `wait_interpolation`).
-    - RAM read helper via `Rcb4BaseLib.move_ram_to_com` (chunked `<=126` bytes) for `AD0` battery voltage (`0x0022`, `25.0 / 1024.0` V/count) and `AD1–AD10` channels.
+    - Lazy import and lifecycle management of `rcb4.RCB4Interface` (`open`, `close`, `is_opened`, `search_servo_ids`, `angle_vector`, `hold`, `free`, `neutral`, `wait_interpolation`, `interpolating_servo_ids`, `set_servo_parameters_command`, `stop_rom_program`, `suspend_motion`).
+    - RAM read helper via `RCB4Interface.move_ram_to_com_command` / `write_move_ram_to_com_command` (chunked `<=126` bytes) for `AD0` battery voltage (`0x0022`, `25.0 / 1024.0` V/count), `AD1–AD10` channels, and PIO (`0x003A`).
     - Explicit timeouts, `8E1` / connection error translation, and communication failure detection.
   - `src/khr4/sensors/analog.py`, `gyro.py`, `accelerometer.py`: Distinguish raw ADC counts/volts from calibrated physical units.
   - Unit tests with mocked `RCB4Interface` and mocked `list_ports`: `tests/test_port_discovery.py`, `tests/test_rcb4_controller.py`, `tests/test_sensors.py`.

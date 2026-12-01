@@ -1,0 +1,130 @@
+# KHR-4HV / KHR-3HV Robot Configuration
+# ============================================================================
+# SAFETY DEFAULT:
+#   - mode defaults to "simulation" so this config never touches real hardware
+#     until you explicitly switch to "hardware" and confirm calibration.
+#   - All servo IDs, SIO buses, neutral offsets, and limits below are
+#     ILLUSTRATIVE SIMULATION PLACEHOLDERS ONLY. Do NOT enable hardware mode
+#     until you have verified your physical robot's servo map and limits.
+# ============================================================================
+
+name: "khr4"
+mode: "simulation"          # "simulation" | "hardware"
+calibrated: false           # Must be true before real hardware motion is allowed
+frame_period_ms: 15         # RCB-4 output cycle: 10, 15 (default), 20, or 25 ms
+
+serial:
+  port: null                # null = auto-discover Kondo USB adapter (VID 0x165C)
+                            # Or specify manually, e.g. "/dev/ttyUSB0" or "COM3"
+  baudrate: 115200          # Valid RCB-4 baud rates: 115200 (default), 625000, 1250000
+  timeout_s: 0.2
+  auto_detect: true
+
+safety:
+  require_calibration_for_hardware: true
+  default_speed: 40         # Conservative speed (1..127)
+  max_speed: 80             # Hard upper cap on commanded servo speed (1..127)
+  max_step_deg: 30.0        # Max single-step joint delta without interpolation
+  min_battery_volts: 9.0    # Low-battery warning threshold on AD0
+  warn_on_uncalibrated_sensors: true
+
+# Illustrative logical joints for simulation development.
+# Board ICS channel slot = ics_id * 2 + (sio - 1), where sio=1 (SIO1-4) or 2 (SIO5-8).
+# Every joint starts with calibrated: false and conservative angle bounds.
+servos:
+  head_pan:
+    ics_id: 0
+    sio: 1
+    min_angle_deg: -60.0
+    max_angle_deg: 60.0
+    neutral_deg: 0.0
+    reversed: false
+    speed: 35
+    stretch: 60
+    calibrated: false
+
+  right_shoulder_pitch:
+    ics_id: 1
+    sio: 1
+    min_angle_deg: -90.0
+    max_angle_deg: 90.0
+    neutral_deg: 0.0
+    reversed: false
+    speed: 40
+    stretch: 60
+    calibrated: false
+
+  right_shoulder_roll:
+    ics_id: 2
+    sio: 1
+    min_angle_deg: -15.0
+    max_angle_deg: 90.0
+    neutral_deg: 0.0
+    reversed: false
+    speed: 40
+    stretch: 60
+    calibrated: false
+
+  right_elbow:
+    ics_id: 3
+    sio: 1
+    min_angle_deg: -90.0
+    max_angle_deg: 45.0
+    neutral_deg: 0.0
+    reversed: false
+    speed: 40
+    stretch: 60
+    calibrated: false
+
+  left_shoulder_pitch:
+    ics_id: 1
+    sio: 2
+    min_angle_deg: -90.0
+    max_angle_deg: 90.0
+    neutral_deg: 0.0
+    reversed: false
+    speed: 40
+    stretch: 60
+    calibrated: false
+
+  left_shoulder_roll:
+    ics_id: 2
+    sio: 2
+    min_angle_deg: -15.0
+    max_angle_deg: 90.0
+    neutral_deg: 0.0
+    reversed: false
+    speed: 40
+    stretch: 60
+    calibrated: false
+
+  left_elbow:
+    ics_id: 3
+    sio: 2
+    min_angle_deg: -90.0
+    max_angle_deg: 45.0
+    neutral_deg: 0.0
+    reversed: false
+    speed: 40
+    stretch: 60
+    calibrated: false
+
+# External analog sensors on AD1..AD10 (AD0 is reserved for internal battery voltage).
+sensors:
+  gyro_pitch:
+    channel: 1
+    kind: "gyro"
+    axis: "pitch"
+    zero_offset_raw: 0.0
+    scale: 1.0
+    unit: "raw"
+    calibrated: false
+
+  gyro_roll:
+    channel: 2
+    kind: "gyro"
+    axis: "roll"
+    zero_offset_raw: 0.0
+    scale: 1.0
+    unit: "raw"
+    calibrated: false
