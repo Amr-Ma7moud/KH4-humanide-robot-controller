@@ -56,23 +56,20 @@ This document tracks the incremental development phases for the `khr4-python` co
 
 ---
 
-## Phase 4: Servo Control & Safety Layer — **NEXT**
+## Phase 4: Servo Control & Safety Layer — **COMPLETED**
 **Goal**: Implement logical servo abstraction, joint limit validation, and safety enforcement before any motion execution.
 
-- **Scope**:
-  - `src/khr4/hardware/servo.py`: `Servo` class mapping logical joint names (e.g., `head_pan`, `right_shoulder`) to physical ICS IDs, neutral trim, direction/reverse sign, angle limits, speed/stretch parameters, and current-position feedback where supported.
-  - `src/khr4/safety/limits.py`: Angle bounds checking, speed/step delta caps, uncalibrated-hardware guard.
-  - `src/khr4/safety/safety_manager.py`:
-    - Refuses motion commands before initialization/connection or without calibration on real hardware.
-    - Enforces joint limits across every frame.
-    - Software E-stop (`free` / `hold` and motion cancellation) with explicit warning that closing serial does not halt board-level motion.
-    - Battery voltage warning check (when available).
-  - Unit tests: `tests/test_servo.py`, `tests/test_safety.py`.
+- **Implemented**:
+  - `src/khr4/constants.py`: Extracted shared hardware/protocol constants and `compute_ics_slot` / `split_ics_slot` into a leaf module to keep the package dependency graph acyclic.
+  - `src/khr4/hardware/servo.py`: `Servo` class mapping logical joint names to physical ICS slots, neutral trim, reverse polarity, speed/stretch parameters, angle limits, and controller-backed `hold`/`free`/`move_to`/`read_angle`/`apply_parameters`.
+  - `src/khr4/safety/limits.py`: Angle bounds validation (`validate_servo_angle`, `validate_servo_targets`), speed cap validation (`validate_speed`), step-delta guard (`validate_step_deltas`), and hardware calibration guard (`validate_hardware_calibration`).
+  - `src/khr4/safety/safety_manager.py`: `SafetyManager` enforcing initialization/connection checks, hardware calibration requirements, battery voltage warnings, and latched `emergency_stop()` / `reset_emergency_stop()`.
+  - Unit tests: `tests/test_servo.py`, `tests/test_safety.py` (48 total tests passing).
 - **Exit Criteria**: Invalid angles, uncalibrated hardware writes, uninitialized moves, and E-stop transitions are verified by unit tests.
 
 ---
 
-## Phase 5: Motion Engine & Robot Facade
+## Phase 5: Motion Engine & Robot Facade — **NEXT**
 **Goal**: Build the hardware-independent motion engine and the high-level `Robot` API.
 
 - **Scope**:

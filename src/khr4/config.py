@@ -9,8 +9,7 @@ from typing import Any, Literal
 
 import yaml
 
-from khr4.exceptions import ConfigError
-from khr4.hardware.controller_interface import (
+from khr4.constants import (
     MAX_ADC_CHANNEL,
     MAX_ANGLE_DEG,
     MIN_ANGLE_DEG,
@@ -18,6 +17,7 @@ from khr4.hardware.controller_interface import (
     VALID_FRAME_PERIODS_MS,
     compute_ics_slot,
 )
+from khr4.exceptions import ConfigError
 
 ControllerMode = Literal["simulation", "hardware"]
 SensorKind = Literal["analog", "gyro", "accelerometer"]

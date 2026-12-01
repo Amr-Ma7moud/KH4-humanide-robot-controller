@@ -15,6 +15,7 @@ from khr4.hardware.port_discovery import (
     resolve_serial_port,
 )
 from khr4.hardware.rcb4_controller import RCB4Controller
+from khr4.hardware.servo import Servo
 
 __all__ = [
     "ControllerInterface",
@@ -23,6 +24,7 @@ __all__ = [
     "KONDO_SINGLE_USB_PRODUCT_ID",
     "KONDO_USB_VENDOR_ID",
     "RCB4Controller",
+    "Servo",
     "ServoState",
     "compute_ics_slot",
     "discover_kondo_ports",

@@ -100,6 +100,7 @@ class MockController(ControllerInterface):
         cls,
         config: RobotConfig,
         *,
+        battery_volts: float = 10.2,
         instant_move: bool = False,
         clock: Callable[[], float] | None = None,
     ) -> MockController:
@@ -111,6 +112,7 @@ class MockController(ControllerInterface):
         return cls(
             servo_slots=slots,
             initial_angles=initial_angles,
+            battery_volts=battery_volts,
             instant_move=instant_move,
             clock=clock,
         )
