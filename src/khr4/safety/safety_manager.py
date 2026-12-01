@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
+from typing import Literal
 
 from khr4.config import RobotConfig
-from khr4.exceptions import SafetyError
+from khr4.exceptions import ControllerError, SafetyError
 from khr4.hardware.controller_interface import ControllerInterface
 from khr4.safety.limits import (
     validate_hardware_calibration,
@@ -16,6 +17,8 @@ from khr4.safety.limits import (
 from khr4.sensors.analog import BatteryMonitor, BatteryReading
 from khr4.utils.logging import get_logger
 
+EmergencyStopMode = Literal["free", "hold"]
+
 
 class SafetyManager:
     """Central runtime safety gate for KHR-3HV / RCB-4HV control.
@@ -24,16 +27,20 @@ class SafetyManager:
         - Explicit initialization & active controller connection before motion.
         - Calibration guard before real hardware motion.
         - Joint angle limits, speed caps, and optional step-delta limits.
-        - Software emergency-stop latching and explicit torque release.
+        - Software emergency-stop latching, motion cancellation, and explicit
+          torque release/hold.
     """
 
     def __init__(
         self,
         config: RobotConfig,
         controller: ControllerInterface,
+        *,
+        cancel_callback: Callable[[], None] | None = None,
     ) -> None:
         self._config = config
         self._controller = controller
+        self._cancel_callback = cancel_callback
         self._logger = get_logger("safety.manager")
         self._initialized = False
         self._estop_active = False
@@ -42,6 +49,10 @@ class SafetyManager:
             controller,
             min_volts=config.safety.min_battery_volts,
         )
+
+    def register_cancel_callback(self, callback: Callable[[], None] | None) -> None:
+        """Register or clear a callback invoked to abort active host interpolation."""
+        self._cancel_callback = callback
 
     @property
     def is_initialized(self) -> bool:
@@ -95,11 +106,16 @@ class SafetyManager:
         """Authorize and validate target joint angles before sending to hardware."""
         self.assert_motion_allowed(targets.keys())
         validated = validate_servo_targets(self._config.servos, targets)
-        if enforce_step_limit and current_angles is not None:
+        if enforce_step_limit:
+            if current_angles is None:
+                raise SafetyError(
+                    "current_angles must be provided when enforce_step_limit=True"
+                )
             validate_step_deltas(
                 current_angles,
                 validated,
                 self._config.safety.max_step_deg,
+                require_current=True,
             )
         return validated
 
@@ -118,20 +134,65 @@ class SafetyManager:
             )
         return reading
 
-    def emergency_stop(self, reason: str = "Emergency stop triggered") -> None:
-        """Latch E-stop, free servos, and halt onboard ROM programs where supported.
+    def check_battery_if_available(self) -> BatteryReading | None:
+        """Read battery voltage when telemetry is available, returning None on failure."""
+        if not self._controller.is_connected:
+            return None
+        try:
+            return self.check_battery()
+        except ControllerError as exc:
+            self._logger.warning("Battery voltage reading unavailable: %s", exc)
+            return None
+
+    def emergency_stop(
+        self,
+        reason: str = "Emergency stop triggered",
+        *,
+        mode: EmergencyStopMode = "free",
+    ) -> None:
+        """Latch E-stop, cancel active motion, and free or hold servos.
 
         Note: Closing the serial port alone does NOT stop an ongoing RCB-4HV
         interpolation or ROM routine; this method actively issues controller
-        stop/free commands while connected.
+        stop/free/hold commands while connected.
         """
+        if mode not in ("free", "hold"):
+            raise ValueError(f"E-stop mode must be 'free' or 'hold', got {mode!r}")
+
         self._estop_active = True
         self._estop_reason = reason
-        self._logger.critical("EMERGENCY STOP: %s", reason)
+        self._logger.critical("EMERGENCY STOP (mode=%s): %s", mode, reason)
+
+        if self._cancel_callback is not None:
+            try:
+                self._cancel_callback()
+            except Exception as exc:
+                self._logger.error("Error in motion cancel callback during E-stop: %s", exc)
+
+        if mode == "hold":
+            self._emergency_hold()
+            return
+
         try:
             self._controller.emergency_stop()
         except Exception as exc:
             self._logger.error("Error while executing controller emergency_stop: %s", exc)
+
+    def _emergency_hold(self) -> None:
+        if not self._controller.is_connected:
+            self._logger.warning("emergency_stop(mode='hold') called while disconnected")
+            return
+        try:
+            slots = sorted({servo.ics_slot for servo in self._config.servos.values()})
+            if not slots:
+                slots = self._controller.discover_servos()
+            if slots:
+                current = self._controller.get_angles(slots)
+                self._controller.hold(slots)
+                if current:
+                    self._controller.set_angles(current, duration_s=0.0)
+        except Exception as exc:
+            self._logger.error("Error while executing controller E-stop hold: %s", exc)
 
     def reset_emergency_stop(self) -> None:
         """Clear a latched emergency stop after manual inspection."""

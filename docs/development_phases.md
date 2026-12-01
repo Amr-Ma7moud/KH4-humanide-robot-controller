@@ -60,11 +60,11 @@ This document tracks the incremental development phases for the `khr4-python` co
 **Goal**: Implement logical servo abstraction, joint limit validation, and safety enforcement before any motion execution.
 
 - **Implemented**:
-  - `src/khr4/constants.py`: Extracted shared hardware/protocol constants and `compute_ics_slot` / `split_ics_slot` into a leaf module to keep the package dependency graph acyclic.
-  - `src/khr4/hardware/servo.py`: `Servo` class mapping logical joint names to physical ICS slots, neutral trim, reverse polarity, speed/stretch parameters, angle limits, and controller-backed `hold`/`free`/`move_to`/`read_angle`/`apply_parameters`.
+  - `src/khr4/constants.py`: Extracted shared hardware/protocol constants (`ICS_CENTER_POSITION`, `ICS_MIN_POSITION`, `ICS_MAX_POSITION`, `ICS_COUNTS_PER_DEG`) and `compute_ics_slot` / `split_ics_slot` / `deg_to_ics_position` / `ics_position_to_deg` into a leaf module to keep the package dependency graph acyclic.
+  - `src/khr4/hardware/servo.py`: `Servo` class mapping logical joint names to physical ICS slots, neutral pose (`neutral_deg`), mechanical zero trim (`trim_deg`), reverse polarity, speed/stretch parameters, angle limits, ICS count conversion, `get_state()`, optional `SafetyManager` enforcement, and controller-backed `hold`/`free`/`move_to`/`read_angle`/`apply_parameters`.
   - `src/khr4/safety/limits.py`: Angle bounds validation (`validate_servo_angle`, `validate_servo_targets`), speed cap validation (`validate_speed`), step-delta guard (`validate_step_deltas`), and hardware calibration guard (`validate_hardware_calibration`).
-  - `src/khr4/safety/safety_manager.py`: `SafetyManager` enforcing initialization/connection checks, hardware calibration requirements, battery voltage warnings, and latched `emergency_stop()` / `reset_emergency_stop()`.
-  - Unit tests: `tests/test_servo.py`, `tests/test_safety.py` (48 total tests passing).
+  - `src/khr4/safety/safety_manager.py`: `SafetyManager` enforcing initialization/connection checks, hardware calibration requirements, required current-angle checks when `enforce_step_limit=True`, battery voltage warnings (`check_battery`, `check_battery_if_available`), motion cancellation hook, and latched `emergency_stop(mode="free" | "hold")` / `reset_emergency_stop()`.
+  - Unit tests: `tests/test_servo.py`, `tests/test_safety.py` (60 total tests passing, 100% statement and branch coverage).
 - **Exit Criteria**: Invalid angles, uncalibrated hardware writes, uninitialized moves, and E-stop transitions are verified by unit tests.
 
 ---

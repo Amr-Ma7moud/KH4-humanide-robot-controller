@@ -71,3 +71,32 @@ def test_resolve_serial_port_auto_detects_or_raises(
 def test_resolve_serial_port_rejects_disabled_auto_detect_without_port() -> None:
     with pytest.raises(ControllerConnectionError, match="auto_detect is disabled"):
         port_discovery.resolve_serial_port(None, auto_detect=False)
+
+
+def test_port_discovery_unknown_pid_blank_port_and_multiple_ports(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import logging
+
+    unknown = port_discovery.DiscoveredPort(
+        device="/dev/ttyUSB9",
+        description="Unknown",
+        hwid="",
+        vid=0x165C,
+        pid=0x9999,
+    )
+    assert unknown.adapter_model == "Unknown USB Serial Adapter"
+
+    with pytest.raises(ControllerConnectionError, match="cannot be blank"):
+        port_discovery.resolve_serial_port("   ")
+
+    fake_ports = [
+        _FakePortInfo(device="/dev/ttyUSB2", vid=0x165C, pid=0x9999),
+        _FakePortInfo(device="/dev/ttyUSB0", vid=0x165C, pid=0x0008),
+    ]
+    monkeypatch.setattr(port_discovery.list_ports, "comports", lambda: fake_ports)
+    with caplog.at_level(logging.WARNING, logger="khr4"):
+        selected = port_discovery.resolve_serial_port(None, auto_detect=True)
+    assert selected == "/dev/ttyUSB0"
+    assert "Multiple Kondo USB adapters detected" in caplog.text

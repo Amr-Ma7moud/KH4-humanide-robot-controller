@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -88,6 +89,7 @@ class ServoConfig:
     min_angle_deg: float = -90.0
     max_angle_deg: float = 90.0
     neutral_deg: float = 0.0
+    trim_deg: float = 0.0
     reversed: bool = False
     speed: int = 40
     stretch: int = 60
@@ -115,6 +117,16 @@ class ServoConfig:
             raise ConfigError(
                 f"Servo {self.name!r}: neutral_deg ({self.neutral_deg}) must be within "
                 f"[{self.min_angle_deg}, {self.max_angle_deg}]"
+            )
+        if not math.isfinite(self.trim_deg):
+            raise ConfigError(f"Servo {self.name!r}: trim_deg must be finite, got {self.trim_deg!r}")
+        if (
+            self.min_angle_deg + self.trim_deg < MIN_ANGLE_DEG
+            or self.max_angle_deg + self.trim_deg > MAX_ANGLE_DEG
+        ):
+            raise ConfigError(
+                f"Servo {self.name!r}: limits with trim_deg ({self.trim_deg}) exceed "
+                f"hardware range [{MIN_ANGLE_DEG}, {MAX_ANGLE_DEG}]"
             )
         if not (1 <= self.speed <= 127):
             raise ConfigError(f"Servo {self.name!r}: speed must be 1..127, got {self.speed}")

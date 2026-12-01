@@ -11,6 +11,10 @@ from khr4.exceptions import CalibrationError, LimitExceededError, SafetyError
 
 def validate_servo_angle(servo: ServoConfig, angle_deg: float) -> float:
     """Validate that ``angle_deg`` is finite and within ``servo`` limits."""
+    if isinstance(angle_deg, bool):
+        raise LimitExceededError(
+            f"Joint {servo.name!r}: angle must be numeric, got {angle_deg!r}"
+        )
     value = float(angle_deg)
     if not math.isfinite(value):
         raise LimitExceededError(
@@ -43,6 +47,8 @@ def validate_servo_targets(
 
 def validate_speed(speed: int, safety: SafetyConfig) -> int:
     """Validate a servo speed (1..127) against ``safety.max_speed``."""
+    if isinstance(speed, bool) or not isinstance(speed, int):
+        raise LimitExceededError(f"Servo speed must be an integer in 1..127, got {speed!r}")
     if not (1 <= speed <= 127):
         raise LimitExceededError(f"Servo speed must be in 1..127, got {speed}")
     if speed > safety.max_speed:
@@ -56,14 +62,26 @@ def validate_step_deltas(
     current_angles: Mapping[str, float],
     target_angles: Mapping[str, float],
     max_step_deg: float,
+    *,
+    require_current: bool = False,
 ) -> None:
     """Ensure no single un-interpolated step exceeds ``max_step_deg``."""
     if max_step_deg <= 0:
         raise ValueError(f"max_step_deg must be positive, got {max_step_deg}")
     for joint_name, target in target_angles.items():
         if joint_name not in current_angles:
+            if require_current:
+                raise SafetyError(
+                    f"Missing current angle for joint {joint_name!r} during step-delta validation"
+                )
             continue
-        delta = abs(target - current_angles[joint_name])
+        current = float(current_angles[joint_name])
+        target_val = float(target)
+        if not math.isfinite(current) or not math.isfinite(target_val):
+            raise LimitExceededError(
+                f"Joint {joint_name!r}: angles must be finite for step validation"
+            )
+        delta = abs(target_val - current)
         if delta > max_step_deg:
             raise LimitExceededError(
                 f"Joint {joint_name!r} step delta {delta:.2f} deg exceeds "
@@ -76,6 +94,13 @@ def validate_hardware_calibration(
     joint_names: Iterable[str] | None = None,
 ) -> None:
     """Block physical hardware motion unless explicit calibration is confirmed."""
+    names = list(joint_names) if joint_names is not None else list(config.servos.keys())
+    unknown = [name for name in names if name not in config.servos]
+    if unknown:
+        raise SafetyError(
+            f"Unknown joint(s) {unknown}; configured joints: {sorted(config.servos)}"
+        )
+
     if config.mode != "hardware":
         return
     if not config.safety.require_calibration_for_hardware:
@@ -88,11 +113,10 @@ def validate_hardware_calibration(
             "setting calibrated: true."
         )
 
-    names = list(joint_names) if joint_names is not None else list(config.servos.keys())
     uncalibrated = [
         name
         for name in names
-        if name in config.servos and not config.servos[name].calibrated
+        if not config.servos[name].calibrated
     ]
     if uncalibrated:
         raise CalibrationError(

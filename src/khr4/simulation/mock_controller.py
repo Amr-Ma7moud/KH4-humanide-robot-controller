@@ -106,9 +106,10 @@ class MockController(ControllerInterface):
     ) -> MockController:
         """Create a ``MockController`` populated from a ``RobotConfig``."""
         slots = [servo.ics_slot for servo in config.servos.values()]
-        initial_angles = {
-            servo.ics_slot: servo.neutral_deg for servo in config.servos.values()
-        }
+        initial_angles: dict[int, float] = {}
+        for servo in config.servos.values():
+            hw_neutral = servo.neutral_deg + servo.trim_deg
+            initial_angles[servo.ics_slot] = -hw_neutral if servo.reversed else hw_neutral
         return cls(
             servo_slots=slots,
             initial_angles=initial_angles,

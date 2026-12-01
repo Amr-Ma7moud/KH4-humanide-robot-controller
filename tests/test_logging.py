@@ -25,6 +25,10 @@ def test_configure_logging_is_idempotent(tmp_path: Path) -> None:
         assert logger.level == logging.DEBUG
         assert len(logger.handlers) == 2
 
+        logger = configure_logging(level=logging.WARNING, log_file=None)
+        assert logger.level == logging.WARNING
+        assert len(logger.handlers) == 1
+
         logger = configure_logging(level="INFO", log_file=log_path)
         assert logger.level == logging.INFO
         assert len(logger.handlers) == 2

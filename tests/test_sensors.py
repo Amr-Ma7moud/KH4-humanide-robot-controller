@@ -56,10 +56,13 @@ def test_gyro_distinguishes_uncalibrated_from_calibrated() -> None:
         ctrl.set_adc_raw(1, 520)
         ctrl.set_adc_raw(2, 540)
 
-        uncal = GyroSensor(ctrl, uncal_cfg).read()
+        uncal_sensor = GyroSensor(ctrl, uncal_cfg)
+        uncal = uncal_sensor.read()
         assert uncal.raw == 520
         assert uncal.calibrated is False
         assert uncal.rate_deg_per_s is None
+        # Second uncalibrated read does not emit duplicate warning
+        assert uncal_sensor.read().rate_deg_per_s is None
 
         cal = GyroSensor(ctrl, cal_cfg).read()
         assert cal.raw == 540
@@ -112,3 +115,34 @@ def test_accelerometer_uncalibrated_and_calibrated() -> None:
         assert r_cal.raw == 612
         assert r_cal.acceleration == pytest.approx(1.0)
         assert r_cal.unit == "g"
+
+
+def test_sensor_validation_and_properties() -> None:
+    ctrl = MockController([0])
+    with pytest.raises(ValueError, match="min_volts"):
+        BatteryMonitor(ctrl, min_volts=-1.0)
+
+    with pytest.raises(ValueError, match="ADC channel"):
+        AnalogInput(ctrl, channel=99)
+    with pytest.raises(ValueError, match="vref_volts"):
+        AnalogInput(ctrl, channel=1, vref_volts=0.0)
+    ai = AnalogInput(ctrl, channel=2)
+    assert ai.channel == 2
+
+    wrong_cfg = AnalogSensorConfig(name="a", channel=1, kind="analog")
+    with pytest.raises(ValueError, match="Expected sensor kind"):
+        GyroSensor(ctrl, wrong_cfg)
+
+    gyro_cfg = AnalogSensorConfig(
+        name="gyro_yaw",
+        channel=3,
+        kind="gyro",
+        zero_offset_raw=100.0,
+        calibrated=True,
+    )
+    gyro = GyroSensor(ctrl, gyro_cfg)
+    assert gyro.config == gyro_cfg
+    assert gyro.calibrated is True
+    assert gyro.zero_offset_raw == 100.0
+    with pytest.raises(ValueError, match="samples must be positive"):
+        gyro.measure_zero_offset(samples=0)

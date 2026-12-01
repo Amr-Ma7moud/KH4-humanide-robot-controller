@@ -1,5 +1,6 @@
 """Hardware communication layer and controller interfaces."""
 
+from khr4.constants import deg_to_ics_position, ics_position_to_deg
 from khr4.hardware.controller_interface import (
     ControllerInterface,
     ServoState,
@@ -27,7 +28,9 @@ __all__ = [
     "Servo",
     "ServoState",
     "compute_ics_slot",
+    "deg_to_ics_position",
     "discover_kondo_ports",
+    "ics_position_to_deg",
     "resolve_serial_port",
     "split_ics_slot",
 ]

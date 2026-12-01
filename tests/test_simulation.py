@@ -116,3 +116,89 @@ def test_mock_controller_from_robot_yaml() -> None:
         slots = ctrl.discover_servos()
         assert len(slots) == len(cfg.servos)
         assert ctrl.backend_name == "simulation"
+
+
+def test_mock_controller_from_config_applies_reversed_and_trim_to_initial_angles() -> None:
+    from khr4.hardware.servo import Servo
+
+    cfg = RobotConfig.from_dict(
+        {
+            "servos": {
+                "right_elbow": {
+                    "ics_id": 3,
+                    "sio": 1,
+                    "neutral_deg": 10.0,
+                    "trim_deg": 2.0,
+                    "reversed": True,
+                }
+            }
+        }
+    )
+    ctrl = MockController.from_config(cfg, instant_move=True)
+    servo = Servo(cfg.servos["right_elbow"], ctrl)
+    with ctrl:
+        assert ctrl.get_angles([servo.ics_slot])[servo.ics_slot] == pytest.approx(-12.0)
+        assert servo.read_angle() == pytest.approx(10.0)
+
+
+def test_mock_controller_validation_history_and_wait_interpolation() -> None:
+    from khr4.simulation.mock_controller import _MockServoSlot
+
+    # Zero-span edge case on _MockServoSlot
+    slot_state = _MockServoSlot(
+        ics_slot=0,
+        target_deg=12.0,
+        move_start_time=5.0,
+        move_end_time=5.0,
+    )
+    assert slot_state.current_angle(4.0) == pytest.approx(12.0)
+
+    with pytest.raises(ValueError, match="ICS slot must be"):
+        MockController([99])
+
+    ctrl_disc = MockController([0])
+    ctrl_disc.emergency_stop()
+
+    instant_ctrl = MockController([0], instant_move=True)
+    with instant_ctrl:
+        instant_ctrl.hold([0])
+        assert instant_ctrl.wait_interpolation() is True
+
+    clock = FakeClock(10.0)
+    ctrl = MockController([0], clock=clock)
+    with ctrl:
+        ctrl.hold([0])
+        ctrl.set_angles({}, duration_s=0.5)
+        with pytest.raises(ValueError, match="duration_s"):
+            ctrl.set_angles({0: 10.0}, duration_s=-0.1)
+        with pytest.raises(ValueError, match="outside"):
+            ctrl.set_angles({0: 200.0}, duration_s=0.1)
+        with pytest.raises(ValueError, match="speed must be"):
+            ctrl.set_servo_parameters([0], speed=0)
+        with pytest.raises(ValueError, match="stretch must be"):
+            ctrl.set_servo_parameters([0], stretch=200)
+        with pytest.raises(ValueError, match="ADC channel"):
+            ctrl.read_adc_raw(99)
+        with pytest.raises(ValueError, match="ADC channel"):
+            ctrl.set_adc_raw(99, 0)
+        with pytest.raises(ValueError, match="ADC raw value"):
+            ctrl.set_adc_raw(1, 2000)
+        with pytest.raises(ValueError, match="Battery voltage"):
+            ctrl.set_battery_voltage(-1.0)
+        with pytest.raises(ValueError, match="PIO bitmask"):
+            ctrl.set_pio(0x400)
+
+        ctrl.set_angles({0: 20.0}, duration_s=1.0)
+        assert ctrl.wait_interpolation(timeout_s=0.0) is False
+
+        # Real-time wait_interpolation polling until completion (both deadline=None and timeout)
+        real_ctrl = MockController([0])
+        with real_ctrl:
+            real_ctrl.hold([0])
+            real_ctrl.set_servo_parameters([0], speed=35)
+            real_ctrl.set_servo_parameters([0], stretch=75)
+            real_ctrl.set_angles({0: 10.0}, duration_s=0.01)
+            assert real_ctrl.wait_interpolation(timeout_s=None) is True
+            real_ctrl.set_angles({0: 0.0}, duration_s=0.01)
+            assert real_ctrl.wait_interpolation(timeout_s=1.0) is True
+            assert len(real_ctrl.command_history) >= 3

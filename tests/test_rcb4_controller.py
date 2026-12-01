@@ -281,3 +281,158 @@ def test_translates_timeout_and_serial_errors() -> None:
         fake.next_error = OSError("device disconnected")
         with pytest.raises(ControllerConnectionError):
             ctrl.discover_servos()
+
+
+def test_rcb4_controller_factory_and_error_paths(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+    import types
+
+    from khr4.hardware.rcb4_controller import _create_rcb4_interface
+
+    # Default factory success using stubbed rcb4.rcb4interface module
+    stub_mod = types.ModuleType("rcb4.rcb4interface")
+    stub_mod.RCB4Interface = FakeRCB4Interface  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "rcb4.rcb4interface", stub_mod)
+    assert isinstance(_create_rcb4_interface(), FakeRCB4Interface)
+
+    # ImportError translation
+    monkeypatch.setitem(sys.modules, "rcb4.rcb4interface", None)
+    with pytest.raises(ControllerConnectionError, match="'rcb4' package is required"):
+        _create_rcb4_interface()
+
+    # Default SerialSettings when None passed
+    default_ctrl = RCB4Controller(interface_factory=lambda: FakeRCB4Interface())
+    assert default_ctrl.is_connected is False
+    with pytest.raises(ControllerConnectionError, match="not connected"):
+        default_ctrl.discover_servos()
+    default_ctrl.emergency_stop()
+
+    # is_connected handles is_opened() raising and _safe_close handles close() raising
+    class _BrokenIface(FakeRCB4Interface):
+        def is_opened(self) -> bool:
+            raise RuntimeError("broken")
+
+        def close(self) -> None:
+            raise RuntimeError("close failed")
+
+    broken = _BrokenIface()
+    broken.open_exception = OSError("usb unplugged")
+    ctrl_broken = _make_controller(broken)
+    with pytest.raises(ControllerConnectionError, match="Failed to open RCB-4HV"):
+        ctrl_broken.connect()
+
+    # Already connected idempotency & is_connected exception handling
+    fake = FakeRCB4Interface()
+    ctrl = _make_controller(fake)
+    ctrl.connect()
+    ctrl.connect()  # idempotent early return
+    assert ctrl.is_connected is True
+    ctrl._interface = broken  # noqa: SLF001
+    assert ctrl.is_connected is False
+    ctrl.disconnect()
+    ctrl.disconnect()  # idempotent when already disconnected
+
+
+def test_rcb4_controller_validation_and_comm_error_branches() -> None:
+    fake = FakeRCB4Interface()
+    ctrl = _make_controller(fake)
+
+    with ctrl:
+        # Empty/invalid slot handling and free()
+        ctrl.hold([])
+        ctrl.free([])
+        ctrl.hold([0, 2])
+        ctrl.free([2])
+        assert fake.held == {0}
+
+        with pytest.raises(ValueError, match="ICS slot must be"):
+            ctrl.hold([99])
+
+        # set_angles validation and error translation
+        with pytest.raises(ValueError, match="duration_s"):
+            ctrl.set_angles({0: 10.0}, duration_s=-1.0)
+        ctrl.set_angles({}, duration_s=0.5)
+        with pytest.raises(ValueError, match="outside"):
+            ctrl.set_angles({0: 200.0}, duration_s=0.5)
+
+        fake.next_error = ValueError("bad angle_vector arg")
+        with pytest.raises(ValueError, match="bad angle_vector arg"):
+            ctrl.set_angles({0: 10.0}, duration_s=0.5)
+
+        fake.next_error = RuntimeError("unexpected set_angles failure")
+        with pytest.raises(ControllerError, match="RCB-4 error during set_angles"):
+            ctrl.set_angles({0: 10.0}, duration_s=0.5)
+
+        # get_angles with None, empty [], and length mismatch
+        all_angles = ctrl.get_angles()
+        assert set(all_angles) == {0, 2, 4}
+        assert ctrl.get_angles([]) == {}
+        orig_av = fake.angle_vector
+        fake.angle_vector = lambda **kwargs: [0.0]  # type: ignore[method-assign]
+        with pytest.raises(ControllerError, match="Expected 2 angles"):
+            ctrl.get_angles([0, 2])
+        fake.angle_vector = orig_av  # type: ignore[method-assign]
+
+        # hold / free / wait_interpolation / is_moving error translation
+        fake.next_error = RuntimeError("hold err")
+        with pytest.raises(ControllerError, match="hold"):
+            ctrl.hold([0])
+        fake.next_error = RuntimeError("free err")
+        with pytest.raises(ControllerError, match="free"):
+            ctrl.free([0])
+        fake.next_error = RuntimeError("wait err")
+        with pytest.raises(ControllerError, match="wait_interpolation"):
+            ctrl.wait_interpolation()
+        fake.next_error = RuntimeError("moving err")
+        with pytest.raises(ControllerError, match="is_moving"):
+            ctrl.is_moving()
+
+        # set_servo_parameters validation & failure branches
+        with pytest.raises(ValueError, match="speed must be"):
+            ctrl.set_servo_parameters([0], speed=0)
+        with pytest.raises(ValueError, match="stretch must be"):
+            ctrl.set_servo_parameters([0], stretch=200)
+        ctrl.set_servo_parameters([0], stretch=55)
+        ctrl.set_servo_parameters([])
+
+        orig_stretch = fake.send_stretch
+        fake.send_stretch = lambda **kwargs: False  # type: ignore[method-assign]
+        with pytest.raises(ControllerError, match="Failed to apply stretch"):
+            ctrl.set_servo_parameters([0], stretch=50)
+        fake.send_stretch = orig_stretch  # type: ignore[method-assign]
+
+        orig_param_cmd = fake.set_servo_parameters_command
+        fake.set_servo_parameters_command = lambda *a, **kw: (4, [])  # type: ignore[method-assign]
+        with pytest.raises(ControllerError, match="Empty ServoParam"):
+            ctrl.set_servo_parameters([0], speed=40)
+        fake.set_servo_parameters_command = orig_param_cmd  # type: ignore[method-assign]
+
+        fake.next_error = RuntimeError("param serial err")
+        with pytest.raises(ControllerError, match="set_servo_parameters"):
+            ctrl.set_servo_parameters([0], speed=40)
+
+        # RAM and ADC validation & errors
+        with pytest.raises(ValueError, match="negative"):
+            ctrl.read_ram(-1, 2)
+        with pytest.raises(ValueError, match="positive"):
+            ctrl.read_ram(0x0022, 0)
+        with pytest.raises(ValueError, match="ADC channel"):
+            ctrl.read_adc_raw(99)
+
+        fake.next_error = RuntimeError("ram io err")
+        with pytest.raises(ControllerError, match="read_ram"):
+            ctrl.read_ram(0x0022, 2)
+
+        orig_ram_read = fake.write_move_ram_to_com_command
+        fake.write_move_ram_to_com_command = lambda addr, sz: [1]  # type: ignore[method-assign]
+        with pytest.raises(ControllerError, match="expected 2 bytes"):
+            ctrl.read_ram(0x0022, 2)
+        fake.write_move_ram_to_com_command = orig_ram_read  # type: ignore[method-assign]
+
+        # emergency_stop with no servos discovered, and when free/stop_rom_program raise
+        fake.servo_ids = []
+        ctrl.emergency_stop()
+        fake.servo_ids = [0, 2, 4]
+        fake.next_error = RuntimeError("free failed during estop")
+        fake.stop_rom_program = lambda: (_ for _ in ()).throw(RuntimeError("rom failed"))  # type: ignore[method-assign]
+        ctrl.emergency_stop()
