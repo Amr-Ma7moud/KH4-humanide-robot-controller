@@ -1,0 +1,112 @@
+# Development Roadmap & Phases — KHR-4HV Python Control Framework
+
+This document tracks the incremental development phases for the `khr4-python` control framework using **`rcb4` (`iory/rcb4`)** as the underlying RCB-4HV communication backend.
+
+> **Workflow Rule**: Each phase is implemented and verified before advancing to the next. At the end of every phase, report:
+> 1. What was implemented
+> 2. Important design decisions
+> 3. Tests performed and results
+> 4. Remaining issues
+> 5. What is needed for the next phase
+
+---
+
+## Phase 1: Research and Architecture — **COMPLETED**
+**Goal**: Verify hardware, protocol capabilities, available libraries, OS compatibility, and finalize the architecture before writing application code.
+
+- **Deliverables**:
+  - Hardware topology (`PC -> Kondo Dual USB Adapter HS -> RCB-4HV -> ICS Servos / ADC / PIO`).
+  - RCB-4HV & ICS 3.0/3.5/3.6 protocol details (`8E1`, baud rates, opcodes, RAM map, timing limits).
+  - Python library evaluation and selection of `rcb4` (`iory/rcb4`) wrapped behind `ControllerInterface`.
+  - Linux (Arch `uucp` / Ubuntu `dialout` + `udev`) and Windows (`KO Driver` + `COMx`) compatibility notes.
+  - Epistemic classification (`[VERIFIED]` / `[ASSUMED]` / `[UNKNOWN]`) and physical confirmation checklist.
+  - Proposed package structure (`docs/phase1_research_and_architecture.md`).
+- **Exit Criteria**: Architecture and hardware backend decision approved.
+
+---
+
+## Phase 2: Project Foundation — **NEXT**
+**Goal**: Set up packaging, configuration, logging, hardware abstraction, and the simulation backend.
+
+- **Scope**:
+  - `pyproject.toml` (PEP 621, Python `>=3.11`, dependencies: `rcb4`, `pyserial`, `pyyaml`; dev dependency: `pytest`).
+  - `config/robot.example.yaml` (template with uncalibrated defaults and `mode: simulation`).
+  - `src/khr4/utils/logging.py`: Configurable structured logging.
+  - `src/khr4/config.py`: Typed dataclasses (`RobotConfig`, `SerialConfig`, `ServoConfig`, `SensorConfig`, `SafetyConfig`) and YAML loader/validator.
+  - `src/khr4/hardware/controller_interface.py`: Abstract `ControllerInterface` ABC + shared state/reading types.
+  - `src/khr4/simulation/mock_controller.py`: Stateful in-memory `MockController` implementing `ControllerInterface` (tracks angles, torque hold/free, simulated battery/AD channels, interpolation timing).
+  - Unit tests: `tests/test_config.py`, `tests/test_simulation.py`.
+- **Exit Criteria**: Package installs cleanly in editable mode (`pip install -e .[dev]`), `rcb4` import compatibility verified in Python 3.11+, and foundation tests pass offline.
+
+---
+
+## Phase 3: Hardware Communication (`rcb4` Adapter & Sensors)
+**Goal**: Implement cross-platform port discovery and the `RCB4Controller` adapter around `rcb4`, plus raw analog/battery sensor reads.
+
+- **Scope**:
+  - `src/khr4/hardware/port_discovery.py`: Cross-platform USB serial port discovery using `serial.tools.list_ports.comports()` matching Kondo `VID=0x165C` (`PID=0x0008` / `0x0007`), with explicit port override.
+  - `src/khr4/hardware/rcb4_controller.py`:
+    - Lazy import and lifecycle management of `rcb4.RCB4Interface` (`open`, `close`, `search_servo_ids`, `angle_vector`, `hold`, `free`, `neutral`, `wait_interpolation`).
+    - RAM read helper via `Rcb4BaseLib.move_ram_to_com` (chunked `<=126` bytes) for `AD0` battery voltage (`0x0022`, `25.0 / 1024.0` V/count) and `AD1–AD10` channels.
+    - Explicit timeouts, `8E1` / connection error translation, and communication failure detection.
+  - `src/khr4/sensors/analog.py`, `gyro.py`, `accelerometer.py`: Distinguish raw ADC counts/volts from calibrated physical units.
+  - Unit tests with mocked `RCB4Interface` and mocked `list_ports`: `tests/test_port_discovery.py`, `tests/test_rcb4_controller.py`, `tests/test_sensors.py`.
+- **Exit Criteria**: Full controller adapter, port discovery, and sensor reading tests pass without physical hardware.
+
+---
+
+## Phase 4: Servo Control & Safety Layer
+**Goal**: Implement logical servo abstraction, joint limit validation, and safety enforcement before any motion execution.
+
+- **Scope**:
+  - `src/khr4/hardware/servo.py`: `Servo` class mapping logical joint names (e.g., `head_pan`, `right_shoulder`) to physical ICS IDs, neutral trim, direction/reverse sign, angle limits, speed/stretch parameters, and current-position feedback where supported.
+  - `src/khr4/safety/limits.py`: Angle bounds checking, speed/step delta caps, uncalibrated-hardware guard.
+  - `src/khr4/safety/safety_manager.py`:
+    - Refuses motion commands before initialization/connection or without calibration on real hardware.
+    - Enforces joint limits across every frame.
+    - Software E-stop (`free` / `hold` and motion cancellation) with explicit warning that closing serial does not halt board-level motion.
+    - Battery voltage warning check (when available).
+  - Unit tests: `tests/test_servo.py`, `tests/test_safety.py`.
+- **Exit Criteria**: Invalid angles, uncalibrated hardware writes, uninitialized moves, and E-stop transitions are verified by unit tests.
+
+---
+
+## Phase 5: Motion Engine & Robot Facade
+**Goal**: Build the hardware-independent motion engine and the high-level `Robot` API.
+
+- **Scope**:
+  - `src/khr4/control/motion_sequence.py`: `MotionFrame` (target joint dict, duration, optional pause), `MotionSequence` (reusable, composable sequences).
+  - `src/khr4/control/motion_engine.py`:
+    - Interpolation modes: `linear`, `smoothstep`, and `cubic` (zero boundary velocities).
+    - Respects board cycle timing (`>=15–20 ms` step intervals) rather than flooding serial writes.
+    - Thread-safe cancellation (`cancel()`), execution status reporting, and safe error handling.
+  - `src/khr4/control/robot.py`: High-level `Robot.from_config(...)`, `connect()`, `disconnect()`, `hold()`, `free()`, `emergency_stop()`, `move_to(...)`, `execute(sequence)`, sensor accessors.
+  - Unit tests: `tests/test_motion_engine.py` (interpolation accuracy, timing, composition, cancellation, error propagation).
+- **Exit Criteria**: Multi-joint interpolated sequences run, compose, and cancel cleanly against `MockController`.
+
+---
+
+## Phase 6: Example Motions & Offline Validation
+**Goal**: Define starter humanoid motions in pure Python and validate them end-to-end in simulation.
+
+- **Scope**:
+  - `src/khr4/motions/stand.py`: Safe neutral/ready posture definition (no unverified auto-startup execution).
+  - `src/khr4/motions/wave.py`: Reusable `wave` motion sequence.
+  - `src/khr4/motions/bow.py`: Reusable `bow` motion sequence.
+  - `examples/connection_test.py`: Safe connection, servo discovery, and battery read check.
+  - `examples/servo_test.py`: Single-joint conservative test (simulation by default).
+  - `examples/wave_motion.py`: Full `Robot.from_config` → `connect` → `wave.execute(robot)` → `disconnect` example runnable in simulation without hardware.
+  - Tests verifying all example motions against safety limits and simulation state.
+- **Exit Criteria**: All examples run cleanly in simulation mode; hardware validation checklist prepared for physical robot testing.
+
+---
+
+## Phase 7: Documentation & Cross-Platform Verification
+**Goal**: Finalize beginner-friendly documentation and verify packaging, tests, and setup instructions for Linux and Windows.
+
+- **Scope**:
+  - Comprehensive `README.md` covering all 12 required topics (architecture, PC ↔ RCB-4HV comms, Linux Arch/Ubuntu install + `udev` + groups, Windows 10/11 install + KO Driver, simulation mode, connecting to real hardware, servo configuration/calibration, writing/combining motions, troubleshooting, hardware safety precautions).
+  - Verify `LICENSE` and `.gitignore`.
+  - Run full `pytest` suite and verify all examples in simulation mode.
+  - Document remaining physical hardware confirmation steps before live robot testing.
+- **Exit Criteria**: Full test suite passes, documentation is complete and accurate, and all hardware prerequisites are clearly documented.
