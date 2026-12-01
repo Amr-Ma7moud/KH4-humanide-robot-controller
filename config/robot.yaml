@@ -109,6 +109,28 @@ servos:
     stretch: 60
     calibrated: false
 
+  right_hip_pitch:
+    ics_id: 4
+    sio: 1
+    min_angle_deg: -30.0
+    max_angle_deg: 45.0
+    neutral_deg: 0.0
+    reversed: false
+    speed: 35
+    stretch: 60
+    calibrated: false
+
+  left_hip_pitch:
+    ics_id: 4
+    sio: 2
+    min_angle_deg: -30.0
+    max_angle_deg: 45.0
+    neutral_deg: 0.0
+    reversed: false
+    speed: 35
+    stretch: 60
+    calibrated: false
+
 # External analog sensors on AD1..AD10 (AD0 is reserved for internal battery voltage).
 sensors:
   gyro_pitch:

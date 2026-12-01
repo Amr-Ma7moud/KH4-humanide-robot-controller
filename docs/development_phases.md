@@ -85,22 +85,22 @@ This document tracks the incremental development phases for the `khr4-python` co
 
 ---
 
-## Phase 6: Example Motions & Offline Validation — **NEXT**
+## Phase 6: Example Motions & Offline Validation — **COMPLETED**
 **Goal**: Define starter humanoid motions in pure Python and validate them end-to-end in simulation.
 
-- **Scope**:
-  - `src/khr4/motions/stand.py`: Safe neutral/ready posture definition (no unverified auto-startup execution).
-  - `src/khr4/motions/wave.py`: Reusable `wave` motion sequence.
-  - `src/khr4/motions/bow.py`: Reusable `bow` motion sequence.
-  - `examples/connection_test.py`: Safe connection, servo discovery, and battery read check.
-  - `examples/servo_test.py`: Single-joint conservative test (simulation by default).
-  - `examples/wave_motion.py`: Full `Robot.from_config` → `connect` → `wave.execute(robot)` → `disconnect` example runnable in simulation without hardware.
-  - Tests verifying all example motions against safety limits and simulation state.
+- **Implemented**:
+  - `config/robot.yaml`: Added illustrative `right_hip_pitch` and `left_hip_pitch` placeholders (`calibrated: false`) so `stand`, `wave`, and `bow` all run out-of-the-box in simulation.
+  - `src/khr4/motions/stand.py`, `wave.py`, `bow.py`, `__init__.py`: Pure Python starter `MotionSequence` definitions (`stand`, `wave`, `bow`) and parameterized builders (`build_stand_sequence`, `build_wave_sequence`, `build_bow_sequence`) with zero auto-execution on import.
+  - `examples/connection_test.py`: Safe read-only connection, ICS servo slot discovery, battery (`AD0`), PIO, and joint angle readout check.
+  - `examples/servo_test.py`: Conservative single-joint simulation-by-default test (`head_pan`, `15.0°`, returning to `neutral_deg` and freeing torque on exit).
+  - `examples/wave_motion.py`: Full `Robot.from_config` → `connect` → `hold` → `wave.execute(robot)` → `disconnect` example runnable offline in simulation (`--motion stand|wave|bow|all`).
+  - `docs/hardware_validation_checklist.md`: Step-by-step physical robot pre-flight and calibration checklist before enabling hardware mode.
+  - `tests/test_motions_and_examples.py`: Tests verifying all starter motions and examples against safety limits, simulation state, and CLI subprocess execution (74 total tests passing, 100% statement and branch coverage).
 - **Exit Criteria**: All examples run cleanly in simulation mode; hardware validation checklist prepared for physical robot testing.
 
 ---
 
-## Phase 7: Documentation & Cross-Platform Verification
+## Phase 7: Documentation & Cross-Platform Verification — **NEXT**
 **Goal**: Finalize beginner-friendly documentation and verify packaging, tests, and setup instructions for Linux and Windows.
 
 - **Scope**:
