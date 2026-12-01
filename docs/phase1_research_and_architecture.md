@@ -10,10 +10,10 @@
 
 ## 1. Hardware Architecture Explanation
 
-### 1.1 Robot Identity: "KHR-4HV" (`KH4`) vs. KHR-3HV
+### 1.1 Robot Identity: KHR-3HV (`KH4` project nickname)
 - **[VERIFIED]** Kondo Kagaku's official humanoid series consists of KHR-1HV, KHR-2HV, and **KHR-3HV**; there is **no official Kondo product named "KHR-4HV"**.
 - **[VERIFIED]** The **RCB-4HV** is the controller board introduced with the KHR-3HV generation.
-- **[ASSUMED]** "KHR-4HV" / `KH4` is the project's designation for a KHR-3HV (or custom KHR derivative) powered by an **RCB-4HV** controller board. Software-wise, communication and servo control use the RCB-4HV and ICS protocols.
+- **[VERIFIED (User Confirmed)]** The target physical robot is a **Kondo KHR-3HV** humanoid robot using the **RCB-4HV** controller board. Software-wise, communication and servo control use the standard RCB-4HV and ICS protocols.
 
 ### 1.2 System Topology
 
@@ -176,8 +176,8 @@
 ## 7. Assumptions Requiring Physical Hardware Confirmation
 
 Before running real hardware commands on the robot, someone with physical access must verify:
-1. **Robot model & frame**: Confirm whether `KH4` is a stock 17-DOF or 22-DOF KHR-3HV, or a custom build. **[ASSUMED]**
-2. **Servo models & ICS version**: Confirm exact servo models (KRS-2552RHV vs KRS-3304R2ICS) and whether passive position read-back works when torque is off. **[UNKNOWN]**
+1. **Robot DOF variant**: Model is confirmed as **KHR-3HV** **[VERIFIED]**; still confirm whether this unit is the standard **17-DOF** kit, the **22-DOF** expanded kit, or has custom joints. **[UNKNOWN]**
+2. **Servo models & ICS version**: Confirm exact servo models (typically KRS-2552RHV on KHR-3HV, or any upgraded servos) and whether passive position read-back works when torque is off. **[UNKNOWN]**
 3. **Physical servo map**: Confirm active ICS IDs (`0–31`), SIO bus assignment (`SIO1–4` vs `SIO5–8`), logical joint names, neutral/center positions, reverse flags, and safe min/max angle limits for every joint. **[UNKNOWN]**
 4. **Current RCB-4HV settings**: Confirm active COM baud rate (`115200` vs `625000` vs `1250000`), Config word (`0x0000`), and whether an HTH4 startup program is flashed to EEPROM (`EnableRunEeprom`). **[UNKNOWN]**
 5. **USB adapter**: Confirm adapter model (`Dual USB Adapter HS` PID `0x0008` vs `0x0007`) and verify the physical switch is in **Serial mode** (green LED). **[ASSUMED]**
