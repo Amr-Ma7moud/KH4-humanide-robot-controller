@@ -3,6 +3,7 @@
 import logging
 
 from khr4.config import AnalogSensorConfig, RobotConfig, SafetyConfig, SerialSettings, ServoConfig
+from khr4.control import MotionEngine, MotionFrame, MotionSequence, MotionStatus, Robot
 from khr4.exceptions import (
     CalibrationError,
     CommunicationTimeoutError,
@@ -30,6 +31,11 @@ __all__ = [
     "KHR4Error",
     "LimitExceededError",
     "MotionCancelledError",
+    "MotionEngine",
+    "MotionFrame",
+    "MotionSequence",
+    "MotionStatus",
+    "Robot",
     "RobotConfig",
     "SafetyConfig",
     "SafetyError",

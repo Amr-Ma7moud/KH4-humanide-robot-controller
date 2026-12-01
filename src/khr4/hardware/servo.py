@@ -156,6 +156,10 @@ class Servo:
         """Attach or detach a :class:`SafetyManager` instance."""
         self._safety = safety
 
+    def sync_torque_state(self, enabled: bool) -> None:
+        """Update cached torque state after a batched controller hold/free call."""
+        self._torque_enabled = bool(enabled) if self._controller is not None else False
+
     def hold(self) -> None:
         """Enable holding torque on this servo."""
         ctrl = self._require_controller()

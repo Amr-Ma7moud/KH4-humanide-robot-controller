@@ -69,22 +69,23 @@ This document tracks the incremental development phases for the `khr4-python` co
 
 ---
 
-## Phase 5: Motion Engine & Robot Facade — **NEXT**
+## Phase 5: Motion Engine & Robot Facade — **COMPLETED**
 **Goal**: Build the hardware-independent motion engine and the high-level `Robot` API.
 
-- **Scope**:
-  - `src/khr4/control/motion_sequence.py`: `MotionFrame` (target joint dict, duration, optional pause), `MotionSequence` (reusable, composable sequences).
+- **Implemented**:
+  - `src/khr4/control/motion_sequence.py`: Immutable `MotionFrame` (target joint dict, duration, optional pause, per-frame interpolation override) and composable `MotionSequence` (`then`, `+`, `repeat`, `reversed`, `scaled`, `execute(robot)`).
   - `src/khr4/control/motion_engine.py`:
-    - Interpolation modes: `linear`, `smoothstep`, and `cubic` (zero boundary velocities).
-    - Respects board cycle timing (`>=15–20 ms` step intervals) rather than flooding serial writes.
-    - Thread-safe cancellation (`cancel()`), execution status reporting, and safe error handling.
-  - `src/khr4/control/robot.py`: High-level `Robot.from_config(...)`, `connect()`, `disconnect()`, `hold()`, `free()`, `emergency_stop()`, `move_to(...)`, `execute(sequence)`, sensor accessors.
-  - Unit tests: `tests/test_motion_engine.py` (interpolation accuracy, timing, composition, cancellation, error propagation).
+    - `MotionEngine` with `linear`, `smoothstep`, and zero-velocity `cubic` (`cubic_hermite`) interpolation helpers.
+    - Board cycle pacing enforcing `step_interval_s >= 0.015 s` (20 ms default) and pre-flight validation of all frames before starting motion.
+    - Thread-safe cancellation (`cancel()` + `threading.Event` wakeup), `SafetyManager` cancel-callback integration, concurrent execution guard, and `MotionStatus` snapshots.
+  - `src/khr4/control/robot.py`: High-level `Robot` facade (`from_config`, context manager, `connect`, `disconnect`, `hold`, `free`, `apply_servo_parameters`, `emergency_stop`, `reset_emergency_stop`, `move_to`, `move_to_neutral`, `execute`, `cancel_motion`, `get_angles`, `get_servo_states`, and battery/ADC/PIO/gyro/accelerometer sensor accessors).
+  - `src/khr4/hardware/servo.py` & `src/khr4/__init__.py`: Added `Servo.sync_torque_state()` for batched `Robot.hold()`/`free()`/`emergency_stop()` synchronization and exported control primitives at package root.
+  - Unit tests: `tests/test_motion_engine.py` (70 total tests passing, 100% statement and branch coverage).
 - **Exit Criteria**: Multi-joint interpolated sequences run, compose, and cancel cleanly against `MockController`.
 
 ---
 
-## Phase 6: Example Motions & Offline Validation
+## Phase 6: Example Motions & Offline Validation — **NEXT**
 **Goal**: Define starter humanoid motions in pure Python and validate them end-to-end in simulation.
 
 - **Scope**:
